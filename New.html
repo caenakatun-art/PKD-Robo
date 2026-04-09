@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>PKD Robo – App Store</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Nunito','sans-serif'], mono: ['Space Mono','monospace'] },
+          colors: {
+            brand: { 50:'#e8f5ff', 100:'#d0ebff', 200:'#a8d8ff', 300:'#6cbeff', 400:'#3aabff', 500:'#0d95ff', 600:'#0077e6', 700:'#005ec7', 800:'#004da0', 900:'#003c80' },
+            surface: { light:'#f5f7fa', dark:'#0f1117' },
+          },
+          animation: {
+            'slide-up':'slideUp .35s cubic-bezier(.22,1,.36,1) both',
+            'fade-in':'fadeIn .3s ease both',
+            'skeleton':'skeleton 1.4s ease infinite',
+            'install-bar':'installBar 2.2s cubic-bezier(.4,0,.2,1) forwards',
+          },
+          keyframes: {
+            slideUp:{from:{opacity:0,transform:'translateY(24px)'},to:{opacity:1,transform:'translateY(0)'}},
+            fadeIn:{from:{opacity:0},to:{opacity:1}},
+            skeleton:{'0%,100%':{opacity:.5},'50%':{opacity:1}},
+            installBar:{from:{width:'0%'},to:{width:'100%'}},
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family:'Nunito',sans-serif; }
+    .dark body { background:#0f1117; color:#f0f2f5; }
+    ::-webkit-scrollbar { width:5px; height:5px; }
+    ::-webkit-scrollbar-track { background:transparent; }
+    ::-webkit-scrollbar-thumb { background:#888; border-radius:99px; }
+    .hide-scroll::-webkit-scrollbar { display:none; }
+    .hide-scroll { -ms-overflow-style:none; scrollbar-width:none; }
+    .skeleton-box { background:linear-gradient(90deg,#e2e8f0 25%,#f0f4f8 50%,#e2e8f0 75%); background-size:200% 100%; animation:skeleton 1.4s ease infinite; }
+    .dark .skeleton-box { background:linear-gradient(90deg,#1e2433 25%,#252c3d 50%,#1e2433 75%); background-size:200% 100%; }
+    .star-rating { color:#facc15; }
+    .page { display:none; }
+    .page.active { display:block; animation:slideUp .35s cubic-bezier(.22,1,.36,1) both; }
+    .bottom-nav-item.active svg, .bottom-nav-item.active span { color:#0d95ff; }
+    .app-card { transition:transform .18s,box-shadow .18s; }
+    .app-card:active { transform:scale(.96); }
+    .install-progress { animation:installBar 2.2s cubic-bezier(.4,0,.2,1) forwards; }
+    .toast { position:fixed; bottom:80px; left:50%; transform:translateX(-50%); z-index:9999; animation:slideUp .3s ease; background:rgba(0,0,0,0.85); color:white; padding:12px 20px; border-radius:999px; font-size:14px; font-weight:bold; }
+    .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:800; display:flex; align-items:flex-end; }
+    .modal-sheet { width:100%; max-height:90vh; overflow-y:auto; border-radius:24px 24px 0 0; animation:slideUp .32s ease; background:white; }
+    .dark .modal-sheet { background:#1a1c23; }
+    input,textarea,select { outline:none; }
+    .voice-pulse { animation:pulse 1.2s cubic-bezier(.4,0,.6,1) infinite; }
+    @media(min-width:640px){.modal-backdrop{align-items:center;}.modal-sheet{border-radius:20px;max-width:500px;margin:auto;}}
+    .screenshot-preview { display: inline-block; position: relative; margin: 5px; }
+    .screenshot-preview img { width: 80px; height: 80px; object-fit: cover; border-radius: 12px; border: 2px solid #0d95ff; }
+    .remove-screenshot { position: absolute; top: -8px; right: -8px; background: red; color: white; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; font-weight: bold; }
+    /* Top Icon Preview Style */
+    #top-icon-preview { width: 80px; height: 80px; border-radius: 20px; object-fit: cover; margin: 0 auto 15px; border: 3px solid #0d95ff; display: none; box-shadow: 0 10px 15px -3px rgba(13, 149, 255, 0.2); }
+  </style>
+</head>
+<body class="bg-surface-light dark:bg-surface-dark text-gray-900 dark:text-gray-100 transition-colors duration-300 min-h-screen pb-20">
+
+<!-- ═══════════════ FIREBASE CONFIG ═══════════════ -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider,
+           createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
+           updateProfile } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getDatabase, ref, set, get, push, update, remove }
+           from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyD7eMVk09ThuFKIHBJ_EwHJcUCh5tcl1MA",
+    authDomain: "erne-1bf63.firebaseapp.com",
+    databaseURL: "https://erne-1bf63-default-rtdb.firebaseio.com",
+    projectId: "erne-1bf63",
+    storageBucket: "erne-1bf63.firebasestorage.app",
+    messagingSenderId: "115196753935",
+    appId: "1:115196753935:web:5a9376b2391a5504e94b7a",
+    measurementId: "G-6JE8FKSLZ5"
+  };
+  const IMGBB_KEY = "e52d4bf7a3aef27acdbc240f6fa5e9ad";
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getDatabase(app);
+  const googleProvider = new GoogleAuthProvider();
+
+  // ─── STATE ────────────────────────────────────
+  let currentUser = null;
+  let currentUserData = null;
+  let installedApps = {};
+  let allApps = [];
+  let screenshotFiles = [];
+  let editingAppId = null; // To track if we are editing
+
+  // ─── DARK MODE ────────────────────────────────
+  const savedTheme = localStorage.getItem('pkd_theme') || 'light';
+  if(savedTheme === 'dark') document.documentElement.classList.add('dark');
+
+  // ─── TOAST ────────────────────────────────────
+  window.toast = function(msg, type = 'info') {
+    const t = document.createElement('div');
+    t.className = `toast`;
+    t.textContent = msg;
+    if(type === 'error') t.style.background = '#dc2626';
+    if(type === 'success') t.style.background = '#10b981';
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+  };
+
+  // ─── ROUTER ───────────────────────────────────
+  function navigate(route, params = {}) {
+    const url = route === '/home' ? '/' : route;
+    history.pushState({ route, params }, '', url);
+    renderRoute(route, params);
+  }
+  window.navigate = navigate;
+
+  window.addEventListener('popstate', e => {
+    const p = e.state || { route: '/home', params: {} };
+    renderRoute(p.route, p.params);
+  });
+
+  function renderRoute(route, params = {}) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.bottom-nav-item').forEach(i => i.classList.remove('active'));
+
+    const map = {
+      '/home': () => { showPage('page-home'); highlightNav('nav-home'); loadHomePage(); },
+      '/search': () => { showPage('page-search'); initSearch(); },
+      '/app': () => { showPage('page-app'); if(params.id) loadAppDetail(params.id); },
+      '/category': () => { showPage('page-category'); loadCategory(params.cat || ''); },
+      '/profile': () => { showPage('page-profile'); highlightNav('nav-profile'); loadProfile(); },
+      '/sign_in': () => { showPage('page-signin'); },
+      '/sign_up': () => { showPage('page-signup'); },
+      '/my_apps': () => { showPage('page-myapps'); loadMyApps(); },
+      '/updates': () => { showPage('page-updates'); highlightNav('nav-updates'); loadUpdates(); },
+    };
+    (map[route] || map['/home'])();
+    window.scrollTo(0, 0);
+  }
+
+  function showPage(id) { const el = document.getElementById(id); if(el) el.classList.add('active'); }
+  function highlightNav(id) { const el = document.getElementById(id); if(el) el.classList.add('active'); }
+
+  // ─── AUTH STATE ───────────────────────────────
+  onAuthStateChanged(auth, async user => {
+    currentUser = user;
+    if(user) {
+      const snap = await get(ref(db, `users/${user.uid}`));
+      if(!snap.exists()) {
+        await set(ref(db, `users/${user.uid}`), { name: user.displayName || 'User', email: user.email, photo: user.photoURL || '', role: 'user', created_at: Date.now() });
+      }
+      currentUserData = (await get(ref(db, `users/${user.uid}`))).val();
+      await loadInstalledApps();
+      renderAuthHeader();
+    } else {
+      currentUserData = null;
+      installedApps = {};
+      renderAuthHeader();
+    }
+    const path = location.pathname || '/';
+    const route = path === '/' ? '/home' : path;
+    renderRoute(route, Object.fromEntries(new URLSearchParams(location.search)));
+  });
+
+  async function loadInstalledApps() {
+    if(!currentUser) return;
+    const snapshot = await get(ref(db, 'downloads'));
+    installedApps = {};
+    if(snapshot.exists()) {
+      snapshot.forEach(child => {
+        if(child.val().userId === currentUser.uid) installedApps[child.val().appId] = child.key;
+      });
+    }
+  }
+
+  function renderAuthHeader() {
+    const authBtn = document.getElementById('auth-btn');
+    const userAvatar = document.getElementById('user-avatar');
+    if(!authBtn || !userAvatar) return;
+    if(currentUser) {
+      authBtn.style.display = 'none';
+      userAvatar.style.display = 'flex';
+      userAvatar.onclick = () => navigate('/profile');
+      userAvatar.innerHTML = currentUser.photoURL ? `<img src="${currentUser.photoURL}" class="w-8 h-8 rounded-full object-cover"/>` : `<div class="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-white font-bold text-sm">${(currentUser.displayName || 'U')[0]}</div>`;
+    } else {
+      authBtn.style.display = 'flex';
+      userAvatar.style.display = 'none';
+    }
+  }
+
+  // ─── IMGBB UPLOAD ─────────────────────────────
+  async function uploadToImgbb(file) {
+    const form = new FormData();
+    form.append('image', file);
+    const r = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: form });
+    const j = await r.json();
+    if(!j.success) throw new Error('Upload failed');
+    return j.data.url;
+  }
+
+  // ─── LOAD APPS ────────────────────────────────
+  async function loadApprovedApps() {
+    const snapshot = await get(ref(db, 'apps'));
+    allApps = [];
+    if(snapshot.exists()) {
+      snapshot.forEach(child => {
+        const app = child.val();
+        if(app.status === 'approved') allApps.push({ id: child.key, ...app });
+      });
+    }
+    return allApps;
+  }
+
+  // ─── HOME PAGE ────────────────────────────────
+  async function loadHomePage() {
+    const trending = document.getElementById('trending-container');
+    const newest = document.getElementById('newest-container');
+    const banner = document.getElementById('banner-section');
+    if(!trending || !newest) return;
+
+    const settingsSnap = await get(ref(db, 'settings'));
+    const settings = settingsSnap.val() || {};
+    if(settings.featured_app_id) {
+      const featSnap = await get(ref(db, `apps/${settings.featured_app_id}`));
+      if(featSnap.exists() && featSnap.val().status === 'approved') {
+        const fa = featSnap.val();
+        banner.innerHTML = `<div class="relative mx-4 mt-4 rounded-3xl overflow-hidden cursor-pointer shadow-xl" onclick="navigate('/app',{id:'${settings.featured_app_id}'})"><div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent z-10"></div><img src="${fa.icon}" class="w-full h-44 object-cover"/><div class="absolute bottom-4 left-4 z-20 text-white"><div class="text-xs font-bold uppercase tracking-wider opacity-70 mb-1">⭐ App of the Week</div><div class="text-xl font-black">${escapeHtml(fa.title)}</div></div></div>`;
+        banner.style.display = 'block';
+      } else banner.style.display = 'none';
+    } else banner.style.display = 'none';
+
+    const approvedApps = await loadApprovedApps();
+    trending.innerHTML = `<div class="flex gap-4 overflow-x-auto hide-scroll px-4 pb-4">${approvedApps.sort((a,b) => (b.downloads||0)-(a.downloads||0)).slice(0,12).map(a => appCardH(a)).join('')}</div>`;
+    newest.innerHTML = `<div class="flex gap-4 overflow-x-auto hide-scroll px-4 pb-4">${approvedApps.sort((a,b) => (b.created_at||0)-(a.created_at||0)).slice(0,12).map(a => appCardH(a)).join('')}</div>`;
+  }
+
+  function appCardH(a) {
+    return `<div class="app-card flex flex-col gap-2 min-w-[108px] cursor-pointer" onclick="navigate('/app',{id:'${a.id}'})"><img src="${a.icon}" class="w-[84px] h-[84px] rounded-2xl object-cover shadow-md border border-black/10 dark:border-white/10"/><div class="text-xs font-bold leading-tight max-w-[84px] truncate">${escapeHtml(a.title)}</div><div class="text-[10px] text-gray-500">${a.category}</div></div>`;
+  }
+
+  function appCardGrid(a) {
+    const rating = Math.round(a.avg_rating || 0);
+    return `<div class="app-card bg-white dark:bg-gray-800 rounded-2xl p-3 shadow-sm cursor-pointer flex gap-3" onclick="navigate('/app',{id:'${a.id}'})"><img src="${a.icon}" class="w-14 h-14 rounded-xl object-cover"/><div class="flex-1 min-w-0"><div class="font-bold text-sm truncate">${escapeHtml(a.title)}</div><div class="text-xs text-gray-400 mt-0.5">${a.category}</div><div class="flex items-center gap-1 mt-1"><span class="star-rating text-xs">${'★'.repeat(rating)}${'☆'.repeat(5-rating)}</span><span class="text-xs text-gray-400">${fmtNum(a.downloads||0)}</span></div></div></div>`;
+  }
+
+  function escapeHtml(str) { return str ? str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m])) : ''; }
+  function fmtNum(n) { if(n>=1000000) return (n/1000000).toFixed(1)+'M'; if(n>=1000) return (n/1000).toFixed(1)+'K'; return n; }
+
+  // ─── SEARCH ───────────────────────────────────
+  window.initSearch = async function() {
+    const input = document.getElementById('search-input');
+    const results = document.getElementById('search-results');
+    if(!input) return;
+    const apps = allApps.length ? allApps : await loadApprovedApps();
+    input.oninput = () => {
+      const q = input.value.trim().toLowerCase();
+      if(!q) { results.innerHTML = ''; return; }
+      const found = apps.filter(a => a.title.toLowerCase().includes(q) || a.category.toLowerCase().includes(q));
+      results.innerHTML = found.length ? found.map(a => appCardGrid(a)).join('') : '<p class="text-center text-gray-400 py-10">No results</p>';
+    };
+  };
+
+  window.voiceSearch = function() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR) { toast('Not supported','error'); return; }
+    const rec = new SR();
+    rec.onresult = e => { document.getElementById('search-input').value = e.results[0][0].transcript; document.getElementById('search-input').dispatchEvent(new Event('input')); };
+    rec.start();
+  };
+
+  // ─── APP DETAIL ───────────────────────────────
+  window.loadAppDetail = async function(id) {
+    const container = document.getElementById('app-detail-container');
+    container.innerHTML = '<div class="p-6 text-center">Loading...</div>';
+    const snap = await get(ref(db, `apps/${id}`));
+    if(!snap.exists()) return;
+    const a = snap.val();
+    const reviewsSnap = await get(ref(db, 'reviews'));
+    let revs = [];
+    if(reviewsSnap.exists()) reviewsSnap.forEach(c => { if(c.val().appId === id) revs.push(c.val()); });
+    const avg = revs.length ? (revs.reduce((s,r)=>s+r.rating,0)/revs.length) : 0;
+    const screenshots = Array.isArray(a.screenshots) ? a.screenshots : (a.screenshots ? Object.values(a.screenshots) : []);
+
+    container.innerHTML = `
+      <div class="flex items-start gap-4 p-4 pb-2"><img src="${a.icon}" class="w-20 h-20 rounded-2xl shadow-lg object-cover"/><div class="flex-1 min-w-0"><div class="text-xl font-black leading-tight">${escapeHtml(a.title)}</div><div class="text-brand-500 text-sm font-semibold mt-1">${a.category}</div><div class="flex items-center gap-2 mt-2"><span class="star-rating text-sm">${'★'.repeat(Math.round(avg))+'☆'.repeat(5-Math.round(avg))}</span><span class="text-sm font-bold">${avg.toFixed(1)}</span></div></div></div>
+      <div class="flex gap-0 border-y border-gray-100 dark:border-gray-700 mx-4"><div class="flex-1 py-3 text-center"><div class="text-sm font-black">${fmtNum(a.downloads||0)}</div><div class="text-[10px] text-gray-400">Downloads</div></div><div class="flex-1 py-3 text-center border-x border-gray-100 dark:border-gray-700"><div class="text-sm font-black">${a.size||'—'}</div><div class="text-[10px] text-gray-400">Size</div></div><div class="flex-1 py-3 text-center"><div class="text-sm font-black">${a.version||'1.0'}</div><div class="text-[10px] text-gray-400">Version</div></div></div>
+      <div class="px-4 pt-2" id="install-area">${installedApps[id] ? `<button onclick="window.openApp('${a.download_link}')" class="w-full py-3.5 rounded-2xl bg-gray-100 dark:bg-gray-700 font-bold text-brand-500">Open</button>` : `<button onclick="window.installApp('${id}','${a.download_link}')" class="w-full py-3.5 rounded-2xl bg-brand-500 text-white font-bold shadow-lg shadow-brand-500/30">Install</button>`}</div>
+      <div class="px-4 flex gap-3"><button onclick="window.shareApp('${a.title}','${id}')" class="flex-1 py-2 rounded-xl border border-gray-200 dark:border-gray-600 text-sm font-semibold flex items-center justify-center gap-2">Share</button></div>
+      ${screenshots.length ? `<div class="px-4 mt-4"><div class="text-sm font-bold mb-3">Screenshots</div><div class="flex gap-3 overflow-x-auto hide-scroll pb-2">${screenshots.map(s => `<img src="${s}" class="h-44 rounded-xl"/>`).join('')}</div></div>` : ''}
+      <div class="px-4 mt-4"><div class="text-sm font-bold mb-2">About</div><div class="text-sm text-gray-600 dark:text-gray-300">${escapeHtml(a.description)}</div></div><div class="h-6"></div>`;
+  };
+
+  window.installApp = async function(appId, downloadLink) {
+    if(!currentUser) { navigate('/sign_in'); return; }
+    const area = document.getElementById('install-area');
+    area.innerHTML = `<div class="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-3 overflow-hidden mt-4"><div class="install-progress bg-brand-500 h-3 rounded-full"></div></div>`;
+    await new Promise(r => setTimeout(r, 2000));
+    const dlKey = push(ref(db, 'downloads')).key;
+    await set(ref(db, `downloads/${dlKey}`), { userId: currentUser.uid, appId, created_at: Date.now() });
+    const curDl = (await get(ref(db, `apps/${appId}/downloads`))).val() || 0;
+    await update(ref(db, `apps/${appId}`), { downloads: curDl + 1 });
+    installedApps[appId] = dlKey;
+    area.innerHTML = `<button onclick="window.openApp('${downloadLink}')" class="w-full py-3.5 rounded-2xl bg-gray-100 dark:bg-gray-700 font-bold text-brand-500">Open</button>`;
+    toast('Installed! 🎉', 'success');
+  };
+
+  window.openApp = link => window.open(link, '_blank');
+  window.shareApp = (t, id) => {
+    const url = `${window.location.origin}/app?id=${id}`;
+    if(navigator.share) navigator.share({ title: t, url });
+    else { navigator.clipboard.writeText(url); toast('Link copied!', 'success'); }
+  };
+
+  const CATEGORIES = ['Games', 'Social', 'Productivity', 'Education', 'Entertainment', 'Finance', 'Health', 'Shopping', 'Tools', 'Music'];
+  window.loadCategory = async function(cat) {
+    const grid = document.getElementById('cat-apps-grid');
+    const title = document.getElementById('cat-page-title');
+    const filter = document.getElementById('cat-filter');
+    filter.innerHTML = CATEGORIES.map(c => `<button onclick="window.filterCategory('${c}')" class="px-4 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap ${c===cat ? 'bg-brand-500 text-white border-brand-500':'border-gray-200 text-gray-600'}">${c}</button>`).join('');
+    if(cat) {
+      title.textContent = cat;
+      const apps = allApps.length ? allApps : await loadApprovedApps();
+      const filtered = apps.filter(a => a.category === cat);
+      grid.innerHTML = filtered.length ? filtered.map(a => appCardGrid(a)).join('') : '<p class="col-span-2 text-center py-10">No apps</p>';
+    } else {
+      title.textContent = 'Categories';
+      grid.innerHTML = CATEGORIES.map(c => `<div onclick="window.filterCategory('${c}')" class="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-sm text-center app-card"><div class="text-3xl mb-2">${{'Games':'🎮','Social':'💬','Productivity':'⚡','Education':'📚','Entertainment':'🎬','Finance':'💰','Health':'❤️','Shopping':'🛍️','Tools':'🔧','Music':'🎵'}[c]||'📱'}</div><div class="text-sm font-bold">${c}</div></div>`).join('');
+    }
+  };
+  window.filterCategory = c => navigate('/category', { cat: c });
+
+  // ─── PROFILE & MY APPS ────────────────────────
+  window.loadProfile = async function() {
+    const container = document.getElementById('profile-container');
+    if(!currentUser) { container.innerHTML = `<div class="p-20 text-center"><button onclick="navigate('/sign_in')" class="px-8 py-3 bg-brand-500 text-white rounded-2xl font-bold">Sign In</button></div>`; return; }
+    const isPub = currentUserData?.role === 'publisher' || currentUserData?.role === 'admin';
+    container.innerHTML = `
+      <div class="flex flex-col items-center pt-8 pb-6 bg-brand-50 dark:bg-gray-800">
+        ${currentUser.photoURL ? `<img src="${currentUser.photoURL}" class="w-20 h-20 rounded-full border-4 border-white shadow-xl"/>` : `<div class="w-20 h-20 rounded-full bg-brand-500 flex items-center justify-center text-4xl text-white font-black">${(currentUser.displayName||'U')[0]}</div>`}
+        <div class="font-black text-lg mt-3">${currentUser.displayName}</div>
+        <div class="text-sm text-gray-500">${currentUser.email}</div>
+      </div>
+      <div class="px-4 space-y-4 mt-6">
+        <button onclick="window.openUploadModal()" class="w-full py-3 rounded-2xl bg-brand-500 text-white font-bold shadow-md">+ Upload New App</button>
+        ${!isPub ? `<button onclick="window.becomePublisher()" class="w-full py-3 rounded-2xl border-2 border-brand-500 text-brand-500 font-bold">Become Publisher</button>` : `<button onclick="navigate('/my_apps')" class="w-full py-3 rounded-2xl bg-brand-500 text-white font-bold">My Published Apps</button>`}
+        <button onclick="signOut(auth)" class="w-full py-3 rounded-2xl bg-red-50 text-red-500 font-bold mt-4">Sign Out</button>
+      </div>`;
+  };
+
+  window.becomePublisher = async () => { await update(ref(db, `users/${currentUser.uid}`), { role: 'publisher' }); toast('You are a Publisher!','success'); loadProfile(); };
+
+  // ─── MY APPS (WITH EDIT & DELETE) ──────────────
+  window.loadMyApps = async function() {
+    const container = document.getElementById('myapps-container');
+    const snapshot = await get(ref(db, 'apps'));
+    let myApps = [];
+    if(snapshot.exists()) snapshot.forEach(c => { if(c.val().publisherId === currentUser.uid) myApps.push({id: c.key, ...c.val()}); });
+    container.innerHTML = `<div class="p-4 space-y-4"><div class="flex items-center justify-between"><div class="font-black text-lg">My Apps</div><button onclick="window.openUploadModal()" class="bg-brand-500 text-white text-sm font-bold px-4 py-2 rounded-xl">+ Upload</button></div>${myApps.length ? myApps.map(a => `<div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm flex gap-3"><img src="${a.icon}" class="w-14 h-14 rounded-xl object-cover"/><div class="flex-1 min-w-0"><div class="font-bold truncate">${a.title}</div><div class="text-xs text-gray-400">v${a.version} · ${a.status.toUpperCase()}</div><div class="flex gap-2 mt-2"><button onclick="window.openEditModal('${a.id}')" class="px-3 py-1 bg-brand-500 text-white text-[10px] font-bold rounded-lg">Edit</button><button onclick="window.deleteApp('${a.id}')" class="px-3 py-1 bg-red-500 text-white text-[10px] font-bold rounded-lg">Delete</button></div></div></div>`).join('') : '<p class="text-gray-400">No apps</p>'}</div>`;
+  };
+
+  window.deleteApp = async (id) => { if(confirm('Delete this app?')) { await remove(ref(db, `apps/${id}`)); toast('Deleted','success'); loadMyApps(); } };
+
+  // ─── EDIT MODAL LOGIC ─────────────────────────
+  window.openEditModal = async (id) => {
+    editingAppId = id;
+    const snap = await get(ref(db, `apps/${id}`));
+    const a = snap.val();
+    document.getElementById('up-title').value = a.title;
+    document.getElementById('up-version').value = a.version || '';
+    document.getElementById('up-size').value = a.size || '';
+    document.getElementById('up-category').value = a.category;
+    document.getElementById('up-desc').value = a.description;
+    document.getElementById('up-link').value = a.download_link;
+    // Show Icon Preview
+    const topIcon = document.getElementById('top-icon-preview');
+    topIcon.src = a.icon;
+    topIcon.style.display = 'block';
+    
+    document.getElementById('submit-app-btn').textContent = 'Update App';
+    document.getElementById('upload-modal').style.display = 'flex';
+  };
+
+  window.previewIcon = function(input) {
+    if (input.files && input.files[0]) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const topIcon = document.getElementById('top-icon-preview');
+        topIcon.src = e.target.result;
+        topIcon.style.display = 'block';
+      }
+      reader.readAsDataURL(input.files[0]);
+    }
+  };
+
+  // ─── UPLOAD MODAL ─────────────────────────────
+  window.openUploadModal = () => {
+    editingAppId = null;
+    document.getElementById('up-form').reset();
+    document.getElementById('top-icon-preview').style.display = 'none';
+    document.getElementById('screenshot-previews').innerHTML = '';
+    screenshotFiles = [];
+    document.getElementById('submit-app-btn').textContent = 'Submit App';
+    document.getElementById('upload-modal').style.display = 'flex';
+  };
+  window.closeUploadModal = () => document.getElementById('upload-modal').style.display = 'none';
+
+  window.addScreenshots = (input) => { 
+    const files = Array.from(input.files); 
+    screenshotFiles.push(...files); 
+    document.getElementById('screenshot-previews').innerHTML = screenshotFiles.map((f,i) => `<div class="screenshot-preview"><img src="${URL.createObjectURL(f)}"/><div class="remove-screenshot" onclick="window.removeScreenshot(${i})">×</div></div>`).join('');
+  };
+  window.removeScreenshot = (i) => { screenshotFiles.splice(i,1); document.getElementById('screenshot-previews').innerHTML = screenshotFiles.map((f,i) => `<div class="screenshot-preview"><img src="${URL.createObjectURL(f)}"/><div class="remove-screenshot" onclick="window.removeScreenshot(${i})">×</div></div>`).join(''); };
+
+  window.submitApp = async function() {
+    const btn = document.getElementById('submit-app-btn');
+    btn.disabled = true; btn.textContent = 'Uploading...';
+    try {
+      const iconFile = document.getElementById('up-icon').files[0];
+      let iconUrl = document.getElementById('top-icon-preview').src;
+      if(iconFile) iconUrl = await uploadToImgbb(iconFile);
+
+      const ssUrls = [];
+      for(const f of screenshotFiles) ssUrls.push(await uploadToImgbb(f));
+
+      const data = {
+        title: document.getElementById('up-title').value,
+        version: document.getElementById('up-version').value,
+        size: document.getElementById('up-size').value,
+        category: document.getElementById('up-category').value,
+        description: document.getElementById('up-desc').value,
+        download_link: document.getElementById('up-link').value,
+        icon: iconUrl,
+        publisherId: currentUser.uid,
+        status: 'pending',
+        updated_at: Date.now()
+      };
+      if(ssUrls.length) data.screenshots = ssUrls;
+
+      if(editingAppId) {
+        await update(ref(db, `apps/${editingAppId}`), data);
+        toast('Updated!','success');
+      } else {
+        data.downloads = 0; data.created_at = Date.now();
+        await set(ref(db, `apps/${push(ref(db, 'apps')).key}`), data);
+        toast('Submitted!','success');
+      }
+      closeUploadModal(); loadMyApps();
+    } catch(e) { toast(e.message,'error'); }
+    btn.disabled = false; btn.textContent = 'Submit App';
+  };
+
+  // ─── UPDATES ──────────────────────────────────
+  window.loadUpdates = async () => {
+    const container = document.getElementById('updates-container');
+    if(!currentUser) { container.innerHTML = '<p class="p-6 text-gray-400">Sign in</p>'; return; }
+    await loadInstalledApps();
+    const ids = Object.keys(installedApps);
+    let html = '';
+    for(const id of ids) {
+      const a = (await get(ref(db, `apps/${id}`))).val();
+      if(a) html += `<div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm flex items-center gap-3"><img src="${a.icon}" class="w-12 h-12 rounded-xl"/><div class="flex-1"><div class="font-semibold text-sm">${a.title}</div><div class="text-xs text-gray-400">v${a.version}</div></div><button onclick="window.openApp('${a.download_link}')" class="text-xs bg-brand-500 text-white px-3 py-1.5 rounded-lg font-bold">Update</button></div>`;
+    }
+    container.innerHTML = html || '<p class="p-6 text-center text-gray-400">All up to date</p>';
+  };
+
+  // ─── AUTH ─────────────────────────────────────
+  window.signInGoogle = async () => { try { await signInWithPopup(auth, googleProvider); navigate('/home'); } catch(e) { toast(e.message,'error'); } };
+  window.signInEmail = async () => { 
+    const e = document.getElementById('si-email').value, p = document.getElementById('si-pass').value;
+    try { await signInWithEmailAndPassword(auth, e, p); navigate('/home'); } catch(e) { toast(e.message,'error'); } 
+  };
+  window.signUpEmail = async () => {
+    const n = document.getElementById('su-name').value, e = document.getElementById('su-email').value, p = document.getElementById('su-pass').value;
+    try { 
+      const c = await createUserWithEmailAndPassword(auth, e, p); 
+      await updateProfile(c.user, { displayName: n });
+      await set(ref(db, `users/${c.user.uid}`), { name: n, email: e, role: 'user', created_at: Date.now() });
+      navigate('/home'); 
+    } catch(e) { toast(e.message,'error'); }
+  };
+  window.toggleDark = () => { const d = document.documentElement.classList.toggle('dark'); localStorage.setItem('pkd_theme', d?'dark':'light'); };
+</script>
+
+<!-- HEADER -->
+<header class="sticky top-0 z-50 bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border-b border-gray-100 dark:border-gray-800 px-4 py-3 flex items-center justify-between">
+  <button onclick="navigate('/home')" class="flex items-center gap-2"><div class="w-8 h-8 bg-brand-500 rounded-xl flex items-center justify-center shadow-md"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div><span class="font-black text-lg tracking-tight">PKD <span class="text-brand-500">Robo</span></span></button>
+  <div class="flex items-center gap-2"><button onclick="toggleDark()" class="w-9 h-9 flex items-center justify-center rounded-xl"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg></button><button onclick="navigate('/sign_in')" id="auth-btn" class="text-sm font-bold px-4 py-2 bg-brand-500 text-white rounded-xl">Sign In</button><div id="user-avatar" class="cursor-pointer" style="display:none"></div></div>
+</header>
+
+<!-- PAGES (SAME AS ORIGINAL) -->
+<div id="page-home" class="page"><div id="banner-section" style="display:none"></div><div class="mt-4"><div class="px-4 font-black text-base mb-3">🔥 Trending</div><div id="trending-container"></div></div><div class="mt-4"><div class="px-4 font-black text-base mb-3">🆕 Newest Apps</div><div id="newest-container"></div></div></div>
+<div id="page-search" class="page"><div class="p-4"><div class="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 rounded-2xl px-4 py-3"><input id="search-input" type="text" placeholder="Search apps..." class="flex-1 bg-transparent text-sm outline-none"/><button onclick="voiceSearch()"><svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 016 0v6a3 3 0 01-3 3z"/></svg></button></div></div><div id="search-results" class="p-4 space-y-3"></div></div>
+<div id="page-app" class="page"><div id="app-detail-container"></div></div>
+<div id="page-category" class="page"><div class="px-4 pt-4 pb-2"><div class="text-xl font-black" id="cat-page-title">Categories</div><div class="flex gap-2 overflow-x-auto hide-scroll py-3" id="cat-filter"></div></div><div class="px-4 grid grid-cols-2 gap-3" id="cat-apps-grid"></div></div>
+<div id="page-profile" class="page"><div id="profile-container"></div></div>
+<div id="page-signin" class="page p-8 text-center"><h2 class="text-2xl font-black mb-8">Sign In</h2><button onclick="signInGoogle()" class="w-full py-3.5 border-2 border-gray-200 rounded-2xl font-bold mb-4">Continue with Google</button><div class="flex items-center gap-3 mb-4"><div class="flex-1 h-px bg-gray-200"></div><div class="text-xs text-gray-400">or</div><div class="flex-1 h-px bg-gray-200"></div></div><input id="si-email" type="email" placeholder="Email" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 mb-3"/><input id="si-pass" type="password" placeholder="Password" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 mb-4"/><button onclick="signInEmail()" class="w-full py-3.5 bg-brand-500 text-white rounded-2xl font-bold">Sign In</button><p class="mt-4 text-sm">No account? <button onclick="navigate('/sign_up')" class="text-brand-500 font-bold">Sign Up</button></p></div>
+<div id="page-signup" class="page p-8 text-center"><h2 class="text-2xl font-black mb-8">Create Account</h2><input id="su-name" type="text" placeholder="Name" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 mb-3"/><input id="su-email" type="email" placeholder="Email" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 mb-3"/><input id="su-pass" type="password" placeholder="Password" class="w-full bg-gray-100 rounded-xl px-4 py-3.5 mb-4"/><button onclick="signUpEmail()" class="w-full py-3.5 bg-brand-500 text-white rounded-2xl font-bold">Sign Up</button></div>
+<div id="page-myapps" class="page"><div id="myapps-container"></div></div>
+<div id="page-updates" class="page"><div id="updates-container"></div></div>
+
+<!-- UPLOAD MODAL (WITH TOP ICON PREVIEW) -->
+<div id="upload-modal" class="modal-backdrop" style="display:none" onclick="if(event.target===this) closeUploadModal()"><div class="modal-sheet dark:bg-gray-900 p-6">
+    <div class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-5"></div>
+    <div class="font-black text-lg mb-4 text-center">App Information</div>
+
+    <!-- LOGO PREVIEW (At the top) -->
+    <img id="top-icon-preview" src="" />
+
+    <form id="up-form" onsubmit="event.preventDefault();" class="space-y-3">
+        <input id="up-title" type="text" placeholder="App Name *" class="w-full bg-gray-100 dark:bg-gray-800 rounded-xl px-4 py-3 text-sm"/>
+        <div class="grid grid-cols-2 gap-3"><input id="up-version" type="text" placeholder="Version"/><input id="up-size" type="text" placeholder="Size"/></div>
+        <select id="up-category" class="w-full bg-gray-100 dark:bg-gray-800 rounded-xl px-4 py-3 text-sm"><option value="">Category *</option><option>Games</option><option>Social</option><option>Productivity</option><option>Education</option><option>Entertainment</option><option>Finance</option><option>Health</option><option>Shopping</option><option>Tools</option><option>Music</option></select>
+        <textarea id="up-desc" placeholder="Description *" class="w-full bg-gray-100 dark:bg-gray-800 rounded-xl px-4 py-3 text-sm h-20"></textarea>
+        <input id="up-link" type="url" placeholder="Download Link *" class="w-full bg-gray-100 dark:bg-gray-800 rounded-xl px-4 py-3 text-sm"/>
+        <div><label class="text-xs font-bold text-gray-500">App Icon *</label><input id="up-icon" type="file" accept="image/*" onchange="previewIcon(this)" class="w-full bg-gray-100 dark:bg-gray-800 rounded-xl px-4 py-3 text-sm"/></div>
+        <div><label class="text-xs font-bold text-gray-500">Screenshots</label><input type="file" multiple accept="image/*" onchange="addScreenshots(this)" class="w-full bg-gray-100 dark:bg-gray-800 rounded-xl px-4 py-3 text-sm"/><div id="screenshot-previews" class="flex flex-wrap gap-2 mt-2"></div></div>
+        <button id="submit-app-btn" onclick="submitApp()" class="w-full py-3.5 bg-brand-500 text-white rounded-2xl font-bold">Submit App</button>
+    </form>
+</div></div>
+
+<!-- NAVIGATION -->
+<nav class="fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-100 dark:border-gray-800 flex items-center">
+  <button id="nav-home" onclick="navigate('/home')" class="bottom-nav-item flex-1 flex flex-col items-center py-3 gap-1"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg><span class="text-[10px] font-bold">Home</span></button>
+  <button id="nav-apps" onclick="navigate('/category')" class="bottom-nav-item flex-1 flex flex-col items-center py-3 gap-1"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg><span class="text-[10px] font-bold">Apps</span></button>
+  <button onclick="navigate('/search')" class="flex-none mx-2 relative -top-5 w-14 h-14 bg-brand-500 rounded-2xl shadow-xl flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg></button>
+  <button id="nav-updates" onclick="navigate('/updates')" class="bottom-nav-item flex-1 flex flex-col items-center py-3 gap-1"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg><span class="text-[10px] font-bold">Updates</span></button>
+  <button id="nav-profile" onclick="navigate('/profile')" class="bottom-nav-item flex-1 flex flex-col items-center py-3 gap-1"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg><span class="text-[10px] font-bold">Profile</span></button>
+</nav>
+
+</body>
+</html>
